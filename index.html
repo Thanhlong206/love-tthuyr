@@ -1058,5 +1058,12 @@
       });
     })();
   </script>
+  <audio id="bgMusic" src="snaptik.vn_7694564193264995604.mp3" loop></audio>
+<script>
+  document.addEventListener("click", function () {
+    const music = document.getElementById("bgMusic");
+    if (music.paused) music.play();
+  }, { once: true });
+</script>
 </body>
 </html>
