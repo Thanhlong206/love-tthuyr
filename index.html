@@ -506,7 +506,8 @@
           result.push({
             x: cx + (base.x + (base.x / dist) * band) * scale,
             y: cy + (base.y + (base.y / dist) * band) * scale,
-            onHeart: true
+            onHeart: true,
+            heartPhase: (i / outlineCount) * Math.PI * 2
           });
         }
 
@@ -628,6 +629,7 @@
           p.baseY = t.y;
           p.onHeart = Boolean(t.onHeart);
           p.ambient = Boolean(t.ambient);
+          p.heartPhase = t.heartPhase || 0;
 
           // Smooth curved Bezier control point perpendicular to travel path
           const dx = p.tx - p.sx;
@@ -791,16 +793,15 @@
         }
       }
 
-      function drawCenterMessage(heartScale) {
+      function drawCenterMessage(shimmerAlpha) {
         if (centerTextAlpha <= 0.01 || messageLogicalW === 0) return;
 
         const { cx, cy, scale } = getHeartGeometry();
-        const textScale = 1 + (heartScale - 1) * 0.68;
-        const drawW = messageLogicalW * textScale;
-        const drawH = messageLogicalH * textScale;
+        const drawW = messageLogicalW;
+        const drawH = messageLogicalH;
 
         pCtx.save();
-        pCtx.globalAlpha = centerTextAlpha;
+        pCtx.globalAlpha = centerTextAlpha * shimmerAlpha;
         pCtx.drawImage(
           messageCanvas,
           cx - drawW * 0.5,
@@ -826,17 +827,6 @@
         pCtx.clearRect(0, 0, width, height);
 
         const { cx, cy } = getHeartGeometry();
-        let heartScale = 1;
-        let pulse = 0;
-        let beatRamp = 0;
-
-        if (currentPhase === PHASE.HEART_BEAT) {
-          const hb = getHeartbeatScale(beatClock);
-          heartScale = hb.scale;
-          pulse = hb.pulse;
-          beatRamp = hb.ramp;
-        }
-
         // Additive glow rendering
         pCtx.save();
         pCtx.globalCompositeOperation = "lighter";
@@ -859,13 +849,12 @@
             p.x = inv * inv * p.sx + 2 * inv * u * p.cx + u * u * p.tx;
             p.y = inv * inv * p.sy + 2 * inv * u * p.cy + u * u * p.ty;
           } else if (currentPhase === PHASE.HEART_BEAT) {
-            // Cohesive, locked-step heartbeat with subtle organic twinkle float
-            const amp = p.ambient ? (1.1 + 4.4 * beatRamp) : 1.1;
-            const microX = Math.sin(totalTime * 1.5 + p.floatPhase) * amp;
-            const microY = Math.cos(totalTime * 1.3 + p.floatPhase) * amp;
-            const factor = p.onHeart ? heartScale : 1 + (heartScale - 1) * 0.45;
-            p.x = cx + (p.baseX - cx) * factor + microX;
-            p.y = cy + (p.baseY - cy) * factor + microY;
+            // Steady heart outline with dreamy floating stardust
+            const amp = p.ambient ? 6.5 : 1.1;
+            const microX = Math.sin(totalTime * 1.4 + p.floatPhase) * amp;
+            const microY = Math.cos(totalTime * 1.2 + p.floatPhase) * amp - (p.ambient ? Math.sin(totalTime * 0.7 + p.index) * 3.0 : 0);
+            p.x = p.baseX + microX;
+            p.y = p.baseY + microY;
           } else {
             // Smooth quadratic Bezier flight from current pos to target
             const rawT = Math.max(0, Math.min(1, (phaseElapsed - p.delay) / p.flightDur));
@@ -886,10 +875,14 @@
           }
 
           const twinkle = 0.7 + 0.3 * Math.sin(totalTime * p.twinkleSpeed + p.twinklePhase);
-          const beatBoost = (currentPhase === PHASE.HEART_BEAT && p.onHeart) ? (1 + pulse * 0.28) : 1;
-          const spriteSize = p.size * 5.1 * beatBoost * (p.ambient ? 0.82 : 1);
+          // Flowing aurora light wave chasing around the heart outline
+          const auroraWave = (currentPhase === PHASE.HEART_BEAT && p.onHeart)
+            ? (0.5 + 0.5 * Math.sin(p.heartPhase * 2 - totalTime * 2.5))
+            : 0;
+          const waveBoost = 1 + auroraWave * 0.42;
+          const spriteSize = p.size * 5.1 * waveBoost * (p.ambient ? 0.82 : 1);
 
-          pCtx.globalAlpha = Math.min(1, p.alpha * twinkle * (p.ambient ? 0.62 : 0.95));
+          pCtx.globalAlpha = Math.min(1, p.alpha * twinkle * (0.85 + auroraWave * 0.35) * (p.ambient ? 0.65 : 0.95));
           const sprite = SPRITES[p.spriteIdx];
           pCtx.drawImage(sprite, p.x - spriteSize * 0.5, p.y - spriteSize * 0.5, spriteSize, spriteSize);
         }
@@ -929,7 +922,8 @@
 
         // 4. Draw pre-baked glowing center text inside the heart
         if (currentPhase === PHASE.HEART_BEAT) {
-          drawCenterMessage(heartScale);
+          const textShimmer = 0.88 + 0.12 * Math.sin(totalTime * 2.2);
+          drawCenterMessage(textShimmer);
         }
 
         requestAnimationFrame(renderFrame);
@@ -981,7 +975,7 @@
       /* =========================================================
        * 10. BACKGROUND MUSIC (MP3 FILE)
        * ========================================================= */
-      const bgAudio = new Audio("snaptik.vn_7703439695979547911.mp3");
+      const bgAudio = new Audio("snaptik.vn_7694564193264995604.mp3");
       bgAudio.loop = true;
       bgAudio.preload = "auto";
       bgAudio.volume = 0.85;
