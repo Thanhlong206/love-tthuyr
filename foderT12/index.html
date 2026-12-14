@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>I LOVE YOU THUYR ❤️</title>
+  <style>
+    :root {
+      --glass-bg: rgba(24, 6, 18, 0.78);
+      --glass-border: rgba(255, 130, 195, 0.38);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #000000;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      user-select: none;
+      touch-action: manipulation;
+    }
+
+    .stage {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at 50% 48%, #160410 0%, #070106 55%, #000000 100%);
+      overflow: hidden;
+    }
+
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      will-change: transform;
+    }
+
+    #matrixCanvas {
+      z-index: 1;
+      opacity: 0.92;
+    }
+
+    #particleCanvas {
+      z-index: 2;
+    }
+
+    .controls {
+      position: fixed;
+      top: max(16px, env(safe-area-inset-top));
+      right: max(16px, env(safe-area-inset-right));
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg);
+      color: #ffe6f2;
+      padding: 9px 15px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      box-shadow: 0 0 18px rgba(255, 77, 166, 0.22);
+      transition: transform 0.2s ease, background 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+    }
+
+    .btn:hover {
+      background: rgba(55, 16, 40, 0.9);
+      border-color: rgba(255, 160, 210, 0.7);
+      box-shadow: 0 0 24px rgba(255, 77, 166, 0.45);
+      transform: translateY(-1px);
+    }
+
+    .btn:active {
+      transform: scale(0.95);
+    }
+
+    .btn.playing {
+      border-color: rgba(255, 102, 178, 0.88);
+      box-shadow: 0 0 22px rgba(255, 77, 166, 0.52);
+    }
+
+    .music-bars {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 13px;
+      width: 14px;
+      justify-content: center;
+    }
+
+    .music-bars span {
+      display: block;
+      width: 2.5px;
+      height: 4px;
+      border-radius: 2px;
+      background: #ff85c1;
+      transition: height 0.2s ease;
+    }
+
+    .btn.playing .music-bars span {
+      animation: eq 0.9s ease-in-out infinite alternate;
+    }
+
+    .btn.playing .music-bars span:nth-child(2) {
+      animation-delay: 0.2s;
+    }
+
+    .btn.playing .music-bars span:nth-child(3) {
+      animation-delay: 0.4s;
+    }
+
+    @keyframes eq {
+      0% { height: 3px; opacity: 0.6; }
+      100% { height: 13px; opacity: 1; }
+    }
+
+    .hint {
+      position: fixed;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      color: rgba(255, 195, 225, 0.72);
+      font-size: 12px;
+      letter-spacing: 0.4px;
+      text-align: center;
+      pointer-events: none;
+      text-shadow: 0 0 10px rgba(255, 77, 166, 0.4);
+      transition: opacity 0.6s ease;
+      white-space: nowrap;
+    }
+
+    .hint.hidden {
+      opacity: 0;
+    }
+
+    @media (max-width: 480px) {
+      .controls {
+        top: max(12px, env(safe-area-inset-top));
+        right: max(12px, env(safe-area-inset-right));
+        gap: 8px;
+      }
+      .btn {
+        padding: 8px 12px;
+        font-size: 12px;
+      }
+      .hint {
+        font-size: 11px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <canvas id="matrixCanvas"></canvas>
+    <canvas id="particleCanvas"></canvas>
+  </div>
+
+  <div class="controls">
+    <button id="replayBtn" class="btn" type="button" aria-label="Xem lại hiệu ứng">
+      <span>↻</span>
+      <span>Xem lại</span>
+    </button>
+    <button id="musicBtn" class="btn" type="button" aria-label="Bật hoặc tắt nhạc nền">
+      <span class="music-bars" aria-hidden="true">
+        <span></span><span></span><span></span>
+      </span>
+      <span id="musicLabel">Bật nhạc</span>
+    </button>
+  </div>
+
+  <div id="hintText" class="hint">Chạm vào màn hình để thêm phép màu &amp; bật nhạc ✨</div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* =========================================================
+       * 1. CANVAS SETUP & RESPONSIVE STATE
+       * ========================================================= */
+      const matrixCanvas = document.getElementById("matrixCanvas");
+      const mCtx = matrixCanvas.getContext("2d", { alpha: false });
+
+      const particleCanvas = document.getElementById("particleCanvas");
+      const pCtx = particleCanvas.getContext("2d", { alpha: true });
+
+      const musicBtn = document.getElementById("musicBtn");
+      const musicLabel = document.getElementById("musicLabel");
+      const replayBtn = document.getElementById("replayBtn");
+      const hintText = document.getElementById("hintText");
+
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+
+      /* =========================================================
+       * 2. PRE-RENDERED GLOW SPRITES (LOCKED 60/120FPS BLOOM)
+       * ========================================================= */
+      function createGlowSprite(size, innerColor, midColor, outerColor) {
+        const c = document.createElement("canvas");
+        c.width = size;
+        c.height = size;
+        const ctx = c.getContext("2d");
+        const r = size / 2;
+        const grad = ctx.createRadialGradient(r, r, 0, r, r, r);
+        grad.addColorStop(0.0, innerColor);
+        grad.addColorStop(0.2, midColor);
+        grad.addColorStop(0.55, outerColor);
+        grad.addColorStop(1.0, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+        return c;
+      }
+
+      const SPRITES = [
+        createGlowSprite(48, "rgba(255,255,255,1)", "rgba(255,220,240,0.88)", "rgba(255,115,190,0.22)"),
+        createGlowSprite(48, "rgba(255,246,252,1)", "rgba(255,145,208,0.88)", "rgba(255,60,160,0.25)"),
+        createGlowSprite(48, "rgba(255,232,246,1)", "rgba(255,98,178,0.92)", "rgba(235,24,132,0.28)")
+      ];
+
+      /* =========================================================
+       * 3. PINK MATRIX RAIN ("I", "L", "O", "V", "E", "Y", "O", "U")
+       *    Pre-rendered glyph atlas for zero text-rasterization jank
+       * ========================================================= */
+      const MATRIX_CHARS = ["I", "L", "O", "V", "E", "Y", "O", "U"];
+      let matrixFontSize = 16;
+      let matrixCell = 20;
+      let matrixColumns = 0;
+      let matrixDrops = [];
+      let matrixSpeeds = [];
+      let matrixCharIndex = [];
+      let matrixStepTimers = [];
+      let matrixGlyphsSoft = [];
+      let matrixGlyphsBright = [];
+
+      function buildMatrixGlyphAtlas() {
+        matrixGlyphsSoft = [];
+        matrixGlyphsBright = [];
+        const box = Math.ceil(matrixFontSize * 1.5);
+
+        for (let i = 0; i < MATRIX_CHARS.length; i++) {
+          const ch = MATRIX_CHARS[i];
+
+          // Soft pink glyph
+          const cSoft = document.createElement("canvas");
+          cSoft.width = box;
+          cSoft.height = box;
+          const ctxSoft = cSoft.getContext("2d");
+          ctxSoft.font = `600 ${matrixFontSize}px "Courier New", Consolas, monospace`;
+          ctxSoft.textAlign = "center";
+          ctxSoft.textBaseline = "middle";
+          ctxSoft.fillStyle = "rgba(255, 148, 206, 0.68)";
+          ctxSoft.fillText(ch, box / 2, box / 2);
+          matrixGlyphsSoft.push(cSoft);
+
+          // Bright highlight glyph
+          const cBright = document.createElement("canvas");
+          cBright.width = box;
+          cBright.height = box;
+          const ctxBright = cBright.getContext("2d");
+          ctxBright.font = `700 ${matrixFontSize}px "Courier New", Consolas, monospace`;
+          ctxBright.textAlign = "center";
+          ctxBright.textBaseline = "middle";
+          ctxBright.fillStyle = "rgba(255, 232, 245, 0.96)";
+          ctxBright.fillText(ch, box / 2, box / 2);
+          matrixGlyphsBright.push(cBright);
+        }
+      }
+
+      function initMatrix() {
+        matrixFontSize = width < 520 ? 13 : width < 900 ? 15 : 17;
+        matrixCell = Math.round(matrixFontSize * 1.2);
+        buildMatrixGlyphAtlas();
+
+        matrixColumns = Math.ceil(width / matrixCell);
+        matrixDrops = new Float32Array(matrixColumns);
+        matrixSpeeds = new Float32Array(matrixColumns);
+        matrixCharIndex = new Uint8Array(matrixColumns);
+        matrixStepTimers = new Float32Array(matrixColumns);
+
+        for (let i = 0; i < matrixColumns; i++) {
+          matrixDrops[i] = Math.random() * -(height / matrixCell) * 1.1;
+          matrixSpeeds[i] = 7.5 + Math.random() * 8.5; // rows per second
+          matrixCharIndex[i] = i % MATRIX_CHARS.length;
+          matrixStepTimers[i] = Math.random();
+        }
+      }
+
+      function updateAndDrawMatrix(dt) {
+        // Frame-rate independent smooth fade (avoids 8-bit ghosting)
+        const fadeAlpha = 1 - Math.pow(1 - 0.115, dt * 60);
+        mCtx.fillStyle = `rgba(0, 0, 0, ${fadeAlpha.toFixed(3)})`;
+        mCtx.fillRect(0, 0, width, height);
+
+        const box = matrixGlyphsSoft[0].width;
+        const halfBox = box * 0.5;
+
+        for (let i = 0; i < matrixColumns; i++) {
+          const prevRow = Math.floor(matrixDrops[i]);
+          matrixDrops[i] += matrixSpeeds[i] * dt;
+          const currRow = Math.floor(matrixDrops[i]);
+
+          // Draw cleanly whenever drop advances a row (authentic crisp Matrix trail, zero shimmer!)
+          if (currRow > prevRow) {
+            const x = i * matrixCell + matrixCell * 0.5 - halfBox;
+            const y = currRow * matrixCell - halfBox;
+
+            if (y > -box && y < height + box) {
+              const charIdx = matrixCharIndex[i];
+              const isBright = (currRow + i) % 5 === 0;
+              const glyph = isBright ? matrixGlyphsBright[charIdx] : matrixGlyphsSoft[charIdx];
+              mCtx.drawImage(glyph, x, y);
+            }
+
+            matrixCharIndex[i] = (matrixCharIndex[i] + 1) % MATRIX_CHARS.length;
+
+            if (currRow * matrixCell > height + matrixCell * 2 && Math.random() > 0.95) {
+              matrixDrops[i] = -Math.random() * 14;
+              matrixSpeeds[i] = 7.5 + Math.random() * 8.5;
+            }
+          }
+        }
+      }
+
+      /* =========================================================
+       * 4. TARGET SHAPE GENERATORS & PRE-BAKED CENTER TEXT
+       * ========================================================= */
+      const offscreen = document.createElement("canvas");
+      const oCtx = offscreen.getContext("2d", { willReadFrequently: true });
+
+      const messageCanvas = document.createElement("canvas");
+      const msgCtx = messageCanvas.getContext("2d");
+      let messageLogicalW = 0;
+      let messageLogicalH = 0;
+
+      function getParticleBudget() {
+        const area = width * height;
+        if (area < 360000) return 620;
+        if (area < 750000) return 820;
+        return 1020;
+      }
+
+      function sampleTextPoints(text, maxPoints) {
+        const w = Math.max(320, Math.floor(width));
+        const h = Math.max(320, Math.floor(height));
+        offscreen.width = w;
+        offscreen.height = h;
+        oCtx.clearRect(0, 0, w, h);
+
+        const base = Math.min(w * 0.78, h * 0.56);
+        let fontSize = Math.floor(base * (text.length === 1 ? 0.85 : text.length <= 3 ? 0.56 : 0.44));
+        fontSize = Math.max(76, Math.min(fontSize, 270));
+
+        oCtx.font = `900 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
+        const measured = oCtx.measureText(text).width;
+        const maxAllowedW = w * 0.84;
+        if (measured > maxAllowedW) {
+          fontSize = Math.floor(fontSize * (maxAllowedW / measured));
+          oCtx.font = `900 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
+        }
+
+        oCtx.fillStyle = "#ffffff";
+        oCtx.textAlign = "center";
+        oCtx.textBaseline = "middle";
+        oCtx.fillText(text, w / 2, h / 2);
+
+        const img = oCtx.getImageData(0, 0, w, h).data;
+        const raw = [];
+        const step = Math.max(2, Math.floor(Math.min(w, h) / 145));
+
+        for (let y = 0; y < h; y += step) {
+          for (let x = 0; x < w; x += step) {
+            if (img[(y * w + x) * 4 + 3] > 128) {
+              raw.push({
+                x: x + (Math.random() - 0.5) * step * 0.55,
+                y: y + (Math.random() - 0.5) * step * 0.55
+              });
+            }
+          }
+        }
+
+        for (let i = raw.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = raw[i];
+          raw[i] = raw[j];
+          raw[j] = tmp;
+        }
+
+        if (raw.length === 0) return [{ x: w / 2, y: h / 2 }];
+
+        const result = [];
+        for (let i = 0; i < maxPoints; i++) {
+          const src = raw[i % raw.length];
+          result.push({
+            x: src.x + (i >= raw.length ? (Math.random() - 0.5) * 3.5 : 0),
+            y: src.y + (i >= raw.length ? (Math.random() - 0.5) * 3.5 : 0)
+          });
+        }
+        return result;
+      }
+
+      function heartRaw(t) {
+        const s = Math.sin(t);
+        return {
+          x: 16 * s * s * s,
+          y: -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))
+        };
+      }
+
+      function getHeartGeometry() {
+        const maxHeartW = width * 0.86;
+        const maxHeartH = height * 0.72;
+        const scale = Math.min(maxHeartW / 34, maxHeartH / 32);
+        const cx = width / 2;
+        const cy = height / 2 - scale * 2.0;
+        return { cx, cy, scale };
+      }
+
+      function bakeCenterMessage() {
+        const { scale } = getHeartGeometry();
+        const safeInnerWidth = scale * 22.5;
+        let fontSize = Math.floor(Math.min(width, height) * 0.044);
+        fontSize = Math.max(15, Math.min(fontSize, 38));
+
+        const message = "THANH THUYR";
+        msgCtx.font = `800 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
+        const measured = msgCtx.measureText(message).width;
+        if (measured > safeInnerWidth) {
+          fontSize = Math.max(12, Math.floor(fontSize * (safeInnerWidth / measured)));
+        }
+
+        const pad = 44;
+        msgCtx.font = `800 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
+        const finalW = Math.ceil(msgCtx.measureText(message).width) + pad * 2;
+        const finalH = Math.ceil(fontSize * 1.8) + pad * 2;
+
+        messageLogicalW = finalW;
+        messageLogicalH = finalH;
+        messageCanvas.width = Math.ceil(finalW * dpr);
+        messageCanvas.height = Math.ceil(finalH * dpr);
+
+        msgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        msgCtx.clearRect(0, 0, finalW, finalH);
+        msgCtx.font = `800 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
+        msgCtx.textAlign = "center";
+        msgCtx.textBaseline = "middle";
+
+        // Pre-bake neon pink & white glow once (zero per-frame shadowBlur!)
+        msgCtx.shadowColor = "rgba(255, 65, 165, 0.95)";
+        msgCtx.shadowBlur = 22;
+        msgCtx.fillStyle = "#ffd9ec";
+        msgCtx.fillText(message, finalW / 2, finalH / 2);
+
+        msgCtx.shadowColor = "rgba(255, 165, 215, 0.9)";
+        msgCtx.shadowBlur = 8;
+        msgCtx.fillStyle = "#ffffff";
+        msgCtx.fillText(message, finalW / 2, finalH / 2);
+      }
+
+      function sampleHeartPoints(totalParticles) {
+        const { cx, cy, scale } = getHeartGeometry();
+        const SAMPLES = 1200;
+        const pts = [];
+        const cumLen = [0];
+        let totalLen = 0;
+
+        for (let i = 0; i <= SAMPLES; i++) {
+          const t = (i / SAMPLES) * Math.PI * 2;
+          const p = heartRaw(t);
+          pts.push(p);
+          if (i > 0) {
+            totalLen += Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y);
+            cumLen.push(totalLen);
+          }
+        }
+
+        const outlineCount = Math.floor(totalParticles * 0.84);
+        const result = [];
+
+        let cursor = 0;
+        for (let i = 0; i < outlineCount; i++) {
+          const targetArc = (i / outlineCount) * totalLen;
+          while (cursor < SAMPLES - 1 && cumLen[cursor + 1] < targetArc) {
+            cursor++;
+          }
+          const base = pts[cursor];
+          const dist = Math.hypot(base.x, base.y) || 1;
+          const band = (i % 5 === 0) ? (Math.random() - 0.5) * 1.85 : (Math.random() - 0.5) * 0.8;
+          result.push({
+            x: cx + (base.x + (base.x / dist) * band) * scale,
+            y: cy + (base.y + (base.y / dist) * band) * scale,
+            onHeart: true,
+            heartPhase: (i / outlineCount) * Math.PI * 2
+          });
+        }
+
+        for (let i = outlineCount; i < totalParticles; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const p = heartRaw(angle);
+          const expand = 1.07 + Math.random() * 0.35;
+          result.push({
+            x: cx + p.x * scale * expand + (Math.random() - 0.5) * 22,
+            y: cy + p.y * scale * expand + (Math.random() - 0.5) * 22,
+            onHeart: false,
+            ambient: true
+          });
+        }
+
+        for (let i = result.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = result[i];
+          result[i] = result[j];
+          result[j] = tmp;
+        }
+        return result;
+      }
+
+      /* =========================================================
+       * 5. SILKY BEZIER-CURVED PARTICLE SYSTEM & TIMELINE
+       * ========================================================= */
+      const PHASE = {
+        SPACE: 0,
+        TEXT_I: 1,
+        TEXT_LOVE: 2,
+        TEXT_YOU: 3,
+        SCATTER: 4,
+        HEART_FORM: 5,
+        HEART_BEAT: 6
+      };
+
+      let currentPhase = PHASE.SPACE;
+      let phaseElapsed = 0;
+      let beatClock = 0;
+      let centerTextAlpha = 0;
+      let particles = [];
+      let burstParticles = [];
+
+      let targetsI = [];
+      let targetsLOVE = [];
+      let targetsYOU = [];
+      let targetsHEART = [];
+
+      function easeInOutCubic(t) {
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      }
+
+      function easeOutQuart(t) {
+        return 1 - Math.pow(1 - t, 4);
+      }
+
+      function buildAllTargets() {
+        const count = getParticleBudget();
+        targetsI = sampleTextPoints("I", count);
+        targetsLOVE = sampleTextPoints("LOVE", count);
+        targetsYOU = sampleTextPoints("YOU", count);
+        targetsHEART = sampleHeartPoints(count);
+        bakeCenterMessage();
+      }
+
+      function createParticle(index) {
+        const angle = Math.random() * Math.PI * 2;
+        const radius = (0.28 + Math.random() * 0.72) * Math.max(width, height) * 0.68;
+        const x = width / 2 + Math.cos(angle) * radius;
+        const y = height / 2 + Math.sin(angle) * radius;
+
+        return {
+          x,
+          y,
+          sx: x,
+          sy: y,
+          cx: x,
+          cy: y,
+          tx: x,
+          ty: y,
+          baseX: x,
+          baseY: y,
+          vx: (Math.random() - 0.5) * 45,
+          vy: (Math.random() - 0.5) * 45,
+          delay: Math.random() * 0.22,
+          flightDur: 1.05 + Math.random() * 0.35,
+          size: 2.2 + Math.random() * 3.1,
+          spriteIdx: Math.random() < 0.42 ? 0 : Math.random() < 0.75 ? 1 : 2,
+          alpha: 0.5 + Math.random() * 0.5,
+          twinkleSpeed: 1.8 + Math.random() * 2.8,
+          twinklePhase: Math.random() * Math.PI * 2,
+          floatPhase: Math.random() * Math.PI * 2,
+          onHeart: false,
+          ambient: false,
+          index
+        };
+      }
+
+      function initParticles() {
+        buildAllTargets();
+        const count = getParticleBudget();
+        particles = [];
+        for (let i = 0; i < count; i++) {
+          particles.push(createParticle(i));
+        }
+      }
+
+      function setFlightTargets(targetList, durationBase, arcStrength) {
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          const t = targetList[i % targetList.length];
+
+          p.sx = p.x;
+          p.sy = p.y;
+          p.tx = t.x;
+          p.ty = t.y;
+          p.baseX = t.x;
+          p.baseY = t.y;
+          p.onHeart = Boolean(t.onHeart);
+          p.ambient = Boolean(t.ambient);
+          p.heartPhase = t.heartPhase || 0;
+
+          // Smooth curved Bezier control point perpendicular to travel path
+          const dx = p.tx - p.sx;
+          const dy = p.ty - p.sy;
+          const midX = (p.sx + p.tx) * 0.5;
+          const midY = (p.sy + p.ty) * 0.5;
+          const bend = (Math.random() - 0.5) * 2 * arcStrength;
+          p.cx = midX - dy * bend;
+          p.cy = midY + dx * bend;
+
+          p.delay = Math.random() * 0.24;
+          p.flightDur = durationBase + Math.random() * 0.36;
+        }
+      }
+
+      function triggerScatter() {
+        const cx = width / 2;
+        const cy = height / 2;
+        const maxR = Math.max(width, height) * 0.58;
+
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          const dx = p.x - cx + (Math.random() - 0.5) * 30;
+          const dy = p.y - cy + (Math.random() - 0.5) * 30;
+          const baseAngle = Math.atan2(dy, dx);
+          const swirlAngle = baseAngle + (Math.random() - 0.5) * 0.7;
+          const dist = (0.35 + Math.random() * 0.75) * maxR;
+
+          p.sx = p.x;
+          p.sy = p.y;
+          p.tx = cx + Math.cos(swirlAngle) * dist;
+          p.ty = cy + Math.sin(swirlAngle) * dist;
+          p.cx = (p.sx + p.tx) * 0.5 - (p.ty - p.sy) * 0.18;
+          p.cy = (p.sy + p.ty) * 0.5 + (p.tx - p.sx) * 0.18;
+          p.delay = Math.random() * 0.08;
+          p.flightDur = 1.15 + Math.random() * 0.25;
+          p.onHeart = false;
+          p.ambient = false;
+        }
+      }
+
+      function enterPhase(phase) {
+        currentPhase = phase;
+        phaseElapsed = 0;
+
+        if (phase === PHASE.SPACE) {
+          centerTextAlpha = 0;
+        } else if (phase === PHASE.TEXT_I) {
+          setFlightTargets(targetsI, 1.15, 0.28);
+        } else if (phase === PHASE.TEXT_LOVE) {
+          setFlightTargets(targetsLOVE, 1.25, 0.32);
+        } else if (phase === PHASE.TEXT_YOU) {
+          setFlightTargets(targetsYOU, 1.25, 0.32);
+        } else if (phase === PHASE.SCATTER) {
+          triggerScatter();
+        } else if (phase === PHASE.HEART_FORM) {
+          setFlightTargets(targetsHEART, 1.55, 0.36);
+        } else if (phase === PHASE.HEART_BEAT) {
+          beatClock = 0;
+        }
+      }
+
+      function restartSequence() {
+        centerTextAlpha = 0;
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          const angle = Math.random() * Math.PI * 2;
+          const radius = (0.3 + Math.random() * 0.7) * Math.max(width, height) * 0.65;
+          p.x = width / 2 + Math.cos(angle) * radius;
+          p.y = height / 2 + Math.sin(angle) * radius;
+          p.vx = (Math.random() - 0.5) * 45;
+          p.vy = (Math.random() - 0.5) * 45;
+          p.onHeart = false;
+          p.ambient = false;
+        }
+        enterPhase(PHASE.SPACE);
+      }
+
+      /* =========================================================
+       * 6. SMOOTH C-INFINITY LUB-DUB HEARTBEAT WITH BOUNCE
+       * ========================================================= */
+      function gaussianPulse(x, center, widthSigma) {
+        const d = (x - center) / widthSigma;
+        return Math.exp(-d * d);
+      }
+
+      function getHeartbeatScale(timeSec) {
+        const period = 0.94;
+        const t = (timeSec % period) / period;
+
+        // Smooth ramp-in over first 0.55s so entering HEART_BEAT has zero jump
+        const ramp = Math.min(1, timeSec / 0.55);
+        const smoothRamp = ramp * ramp * (3 - 2 * ramp);
+
+        // Two silky-smooth Gaussian pulses + slight elastic rebound dip
+        const lub = gaussianPulse(t, 0.14, 0.068);
+        const dub = 0.62 * gaussianPulse(t, 0.33, 0.082);
+        const bounceDip = -0.14 * gaussianPulse(t, 0.52, 0.095);
+
+        const wave = (lub + dub + bounceDip) * smoothRamp;
+        return {
+          scale: 1 + wave * 0.088,
+          pulse: Math.max(0, wave),
+          ramp: smoothRamp
+        };
+      }
+
+      /* =========================================================
+       * 7. INTERACTIVE SPARKLE BURST ON TAP / CLICK
+       * ========================================================= */
+      function spawnClickBurst(x, y) {
+        const count = 20;
+        for (let i = 0; i < count; i++) {
+          const a = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+          const sp = 75 + Math.random() * 190;
+          burstParticles.push({
+            x,
+            y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp - 30,
+            life: 1,
+            decay: 1.1 + Math.random() * 0.7,
+            size: 3.5 + Math.random() * 4.2,
+            spriteIdx: Math.floor(Math.random() * SPRITES.length)
+          });
+        }
+      }
+
+      /* =========================================================
+       * 8. MAIN RENDER & UPDATE LOOP
+       * ========================================================= */
+      let lastTime = performance.now();
+      let totalTime = 0;
+
+      function updateTimeline(dt) {
+        phaseElapsed += dt;
+
+        switch (currentPhase) {
+          case PHASE.SPACE:
+            if (phaseElapsed >= 0.75) enterPhase(PHASE.TEXT_I);
+            break;
+          case PHASE.TEXT_I:
+            if (phaseElapsed >= 2.15) enterPhase(PHASE.TEXT_LOVE);
+            break;
+          case PHASE.TEXT_LOVE:
+            if (phaseElapsed >= 2.35) enterPhase(PHASE.TEXT_YOU);
+            break;
+          case PHASE.TEXT_YOU:
+            if (phaseElapsed >= 2.35) enterPhase(PHASE.SCATTER);
+            break;
+          case PHASE.SCATTER:
+            if (phaseElapsed >= 1.35) enterPhase(PHASE.HEART_FORM);
+            break;
+          case PHASE.HEART_FORM:
+            if (phaseElapsed >= 2.15) enterPhase(PHASE.HEART_BEAT);
+            break;
+          case PHASE.HEART_BEAT:
+            beatClock += dt;
+            centerTextAlpha = Math.min(1, centerTextAlpha + dt * 0.9);
+            break;
+        }
+      }
+
+      function drawCenterMessage(shimmerAlpha) {
+        if (centerTextAlpha <= 0.01 || messageLogicalW === 0) return;
+
+        const { cx, cy, scale } = getHeartGeometry();
+        const drawW = messageLogicalW;
+        const drawH = messageLogicalH;
+
+        pCtx.save();
+        pCtx.globalAlpha = centerTextAlpha * shimmerAlpha;
+        pCtx.drawImage(
+          messageCanvas,
+          cx - drawW * 0.5,
+          cy + scale * 0.45 - drawH * 0.5,
+          drawW,
+          drawH
+        );
+        pCtx.restore();
+      }
+
+      function renderFrame(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+        totalTime += dt;
+
+        // 1. Update Pink Matrix Rain (pre-rendered glyph atlas)
+        updateAndDrawMatrix(dt);
+
+        // 2. Update Timeline
+        updateTimeline(dt);
+
+        // 3. Clear Particle Canvas cleanly
+        pCtx.clearRect(0, 0, width, height);
+
+        const { cx, cy } = getHeartGeometry();
+        // Additive glow rendering
+        pCtx.save();
+        pCtx.globalCompositeOperation = "lighter";
+
+        // Collect fast-moving particles for a SINGLE batched streak path (ultra-fast)
+        const streakSegments = [];
+
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          const prevX = p.x;
+          const prevY = p.y;
+
+          if (currentPhase === PHASE.SPACE) {
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+          } else if (currentPhase === PHASE.SCATTER) {
+            const rawT = Math.max(0, Math.min(1, (phaseElapsed - p.delay) / p.flightDur));
+            const u = easeOutQuart(rawT);
+            const inv = 1 - u;
+            p.x = inv * inv * p.sx + 2 * inv * u * p.cx + u * u * p.tx;
+            p.y = inv * inv * p.sy + 2 * inv * u * p.cy + u * u * p.ty;
+          } else if (currentPhase === PHASE.HEART_BEAT) {
+            // Steady heart outline with dreamy floating stardust
+            const amp = p.ambient ? 6.5 : 1.1;
+            const microX = Math.sin(totalTime * 1.4 + p.floatPhase) * amp;
+            const microY = Math.cos(totalTime * 1.2 + p.floatPhase) * amp - (p.ambient ? Math.sin(totalTime * 0.7 + p.index) * 3.0 : 0);
+            p.x = p.baseX + microX;
+            p.y = p.baseY + microY;
+          } else {
+            // Smooth quadratic Bezier flight from current pos to target
+            const rawT = Math.max(0, Math.min(1, (phaseElapsed - p.delay) / p.flightDur));
+            const u = easeInOutCubic(rawT);
+            const inv = 1 - u;
+            const microX = Math.sin(totalTime * 1.5 + p.floatPhase) * 1.1 * u;
+            const microY = Math.cos(totalTime * 1.3 + p.floatPhase) * 1.1 * u;
+
+            p.x = inv * inv * p.sx + 2 * inv * u * p.cx + u * u * p.tx + microX;
+            p.y = inv * inv * p.sy + 2 * inv * u * p.cy + u * u * p.ty + microY;
+          }
+
+          // Subtle motion streak when flying rapidly across space
+          const dx = p.x - prevX;
+          const dy = p.y - prevY;
+          if (dx * dx + dy * dy > 10) {
+            streakSegments.push(prevX, prevY, p.x, p.y);
+          }
+
+          const twinkle = 0.7 + 0.3 * Math.sin(totalTime * p.twinkleSpeed + p.twinklePhase);
+          // Flowing aurora light wave chasing around the heart outline
+          const auroraWave = (currentPhase === PHASE.HEART_BEAT && p.onHeart)
+            ? (0.5 + 0.5 * Math.sin(p.heartPhase * 2 - totalTime * 2.5))
+            : 0;
+          const waveBoost = 1 + auroraWave * 0.42;
+          const spriteSize = p.size * 5.1 * waveBoost * (p.ambient ? 0.82 : 1);
+
+          pCtx.globalAlpha = Math.min(1, p.alpha * twinkle * (0.85 + auroraWave * 0.35) * (p.ambient ? 0.65 : 0.95));
+          const sprite = SPRITES[p.spriteIdx];
+          pCtx.drawImage(sprite, p.x - spriteSize * 0.5, p.y - spriteSize * 0.5, spriteSize, spriteSize);
+        }
+
+        // Single batched draw call for all stardust motion streaks
+        if (streakSegments.length > 0) {
+          pCtx.globalAlpha = 0.34;
+          pCtx.strokeStyle = "#ffb8df";
+          pCtx.lineWidth = 1.3;
+          pCtx.beginPath();
+          for (let i = 0; i < streakSegments.length; i += 4) {
+            pCtx.moveTo(streakSegments[i], streakSegments[i + 1]);
+            pCtx.lineTo(streakSegments[i + 2], streakSegments[i + 3]);
+          }
+          pCtx.stroke();
+        }
+
+        // Tap burst sparkles
+        for (let i = burstParticles.length - 1; i >= 0; i--) {
+          const b = burstParticles[i];
+          b.x += b.vx * dt;
+          b.y += b.vy * dt;
+          b.vy += 90 * dt;
+          b.life -= b.decay * dt;
+
+          if (b.life <= 0) {
+            burstParticles.splice(i, 1);
+            continue;
+          }
+
+          const s = b.size * 4.8 * b.life;
+          pCtx.globalAlpha = b.life;
+          pCtx.drawImage(SPRITES[b.spriteIdx], b.x - s * 0.5, b.y - s * 0.5, s, s);
+        }
+
+        pCtx.restore();
+
+        // 4. Draw pre-baked glowing center text inside the heart
+        if (currentPhase === PHASE.HEART_BEAT) {
+          const textShimmer = 0.88 + 0.12 * Math.sin(totalTime * 2.2);
+          drawCenterMessage(textShimmer);
+        }
+
+        requestAnimationFrame(renderFrame);
+      }
+
+      /* =========================================================
+       * 9. RESIZE HANDLING
+       * ========================================================= */
+      function resize() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+
+        matrixCanvas.width = Math.floor(width * dpr);
+        matrixCanvas.height = Math.floor(height * dpr);
+        mCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        mCtx.fillStyle = "#000000";
+        mCtx.fillRect(0, 0, width, height);
+
+        particleCanvas.width = Math.floor(width * dpr);
+        particleCanvas.height = Math.floor(height * dpr);
+        pCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        initMatrix();
+        buildAllTargets();
+
+        const needed = getParticleBudget();
+        while (particles.length < needed) {
+          particles.push(createParticle(particles.length));
+        }
+        if (particles.length > needed) {
+          particles.length = needed;
+        }
+
+        if (currentPhase === PHASE.TEXT_I) setFlightTargets(targetsI, 0.5, 0.08);
+        else if (currentPhase === PHASE.TEXT_LOVE) setFlightTargets(targetsLOVE, 0.5, 0.08);
+        else if (currentPhase === PHASE.TEXT_YOU) setFlightTargets(targetsYOU, 0.5, 0.08);
+        else if (currentPhase === PHASE.HEART_FORM || currentPhase === PHASE.HEART_BEAT) {
+          setFlightTargets(targetsHEART, 0.5, 0.08);
+        }
+      }
+
+      let resizeTimer = null;
+      window.addEventListener("resize", () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(resize, 120);
+      });
+
+      /* =========================================================
+       * 10. BACKGROUND MUSIC (MP3 FILE)
+       * ========================================================= */
+      const bgAudio = new Audio("snaptik.vn_7694564193264995604.mp3");
+      bgAudio.loop = true;
+      bgAudio.preload = "auto";
+      bgAudio.volume = 0.85;
+
+      const audio = {
+        get isPlaying() {
+          return !bgAudio.paused;
+        },
+        async start() {
+          await bgAudio.play();
+        },
+        stop() {
+          bgAudio.pause();
+        },
+        async toggle() {
+          if (!bgAudio.paused) {
+            bgAudio.pause();
+            return false;
+          }
+          await bgAudio.play();
+          return true;
+        }
+      };
+
+      function updateMusicUI(playing) {
+        musicBtn.classList.toggle("playing", playing);
+        musicLabel.textContent = playing ? "Tắt nhạc" : "Bật nhạc";
+      }
+
+      musicBtn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const playing = await audio.toggle();
+        updateMusicUI(playing);
+        hintText.classList.add("hidden");
+      });
+
+      replayBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        restartSequence();
+      });
+
+      let firstTap = true;
+      particleCanvas.addEventListener("pointerdown", async (e) => {
+        spawnClickBurst(e.clientX, e.clientY);
+        if (firstTap) {
+          firstTap = false;
+          hintText.classList.add("hidden");
+          if (!audio.isPlaying) {
+            try {
+              await audio.start();
+              updateMusicUI(true);
+            } catch (_) {
+              // Ignore if blocked
+            }
+          }
+        }
+      });
+
+      setTimeout(() => hintText.classList.add("hidden"), 6000);
+
+      /* =========================================================
+       * 11. BOOTSTRAP
+       * ========================================================= */
+      resize();
+      initParticles();
+      enterPhase(PHASE.SPACE);
+
+      // Try auto-playing music immediately on page load
+      audio.start().then(() => {
+        firstTap = false;
+        updateMusicUI(true);
+        hintText.classList.add("hidden");
+      }).catch(() => {
+        // Browser blocked unmuted autoplay; first tap/click will start it
+      });
+
+      requestAnimationFrame((t) => {
+        lastTime = t;
+        renderFrame(t);
+      });
+    })();
+  </script>
+</body>
+</html>
